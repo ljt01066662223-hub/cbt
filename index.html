@@ -4,13 +4,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>공조냉동기계산업기사 CBT</title>
+  <title>CBT학습기교육용(베타버전_탄)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
   <style>
     body {
       font-family: 'Noto Sans KR', sans-serif;
       -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
     }
     .custom-scrollbar::-webkit-scrollbar {
       width: 6px;
@@ -24,6 +25,12 @@
     }
     .custom-scrollbar::-webkit-scrollbar-thumb:hover {
       background: #94a3b8;
+    }
+    /* 모바일에서 카드 하단이 잘리지 않도록 여백 조정 */
+    @media (max-width: 640px) {
+      .main-container {
+        padding-bottom: 80px;
+      }
     }
   </style>
 <script type="importmap">

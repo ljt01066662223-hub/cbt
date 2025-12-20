@@ -1,7 +1,8 @@
+
 {
-  "name": "cbt학습기(베타버전_탄)",
+  "name": "cbt-학습기-교육용-베타버전-탄",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
