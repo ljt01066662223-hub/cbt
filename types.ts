@@ -14,7 +14,7 @@ export enum Difficulty {
 
 export interface Question {
   id: number;
-  subject: Subject;
+  subject: string;
   question: string;
   options: string[];
   correctAnswer: number;
@@ -28,13 +28,34 @@ export interface ExamSession {
   questions: Question[];
 }
 
+export interface CertificationItem {
+  id: string;
+  name: string;
+  category: string;
+  iconType: 'mech' | 'elec' | 'it' | 'const' | 'safe' | 'chem' | 'env' | 'cook' | 'biz' | 'design' | 'beauty' | 'drive' | 'agro' | 'med' | 'food' | 'art';
+  provider?: string;
+  description?: string;
+  difficulty?: 'Beginner' | 'Intermediate' | 'Advanced';
+  questionCount: number;
+  timeLimit: number;
+  keywords: string[];
+  officialSubjects: string[]; // 추가: 실제 출제 기준에 따른 공식 과목명 리스트
+}
+
 export type AppMode = 'HOME' | 'PRACTICE' | 'TEST' | 'RESULT' | 'REVIEW';
 
 export interface AppState {
   mode: AppMode;
+  selectedCert: CertificationItem;
   currentSession: ExamSession | null;
   currentQIndex: number;
   answers: Record<number, number>;
   timeLeft: number;
   isTimerRunning: boolean;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'model';
+  content: string;
+  timestamp: number;
 }

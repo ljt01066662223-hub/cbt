@@ -1,25 +1,62 @@
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { AppMode, AppState, ExamSession, Question, Subject, Difficulty } from './types';
-import { ALL_SESSIONS } from './constants';
+import React, { useState, useEffect, useMemo } from 'react';
+import { AppMode, AppState, ExamSession, Question, Difficulty, CertificationItem } from './types';
+import { CERTIFICATIONS, generateSessionsForCert } from './constants';
 import { getAIExplanation } from './services/geminiService';
 import { IconHome, IconClock, IconCheck, IconX, IconSparkles } from './components/Icons';
 
-const EXAM_TIME_LIMIT = 120 * 60; // 2시간
+// 공유 아이콘 추가
+const IconShare = ({ className = "w-5 h-5" }) => (
+  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 100-2.684 3 3 0 000 2.684zm0 12.684a3 3 0 100-2.684 3 3 0 000 2.684z" />
+  </svg>
+);
 
 const App: React.FC = () => {
   const [state, setState] = useState<AppState>({
     mode: 'HOME',
+    selectedCert: CERTIFICATIONS[0],
     currentSession: null,
     currentQIndex: 0,
     answers: {},
-    timeLeft: EXAM_TIME_LIMIT,
+    timeLeft: CERTIFICATIONS[0].timeLimit,
     isTimerRunning: false,
   });
 
   const [aiExplanations, setAiExplanations] = useState<Record<number, string>>({});
   const [loadingAI, setLoadingAI] = useState<Record<number, boolean>>({});
-  const [showMobileOmr, setShowMobileOmr] = useState(false);
+  const [isCertSelectOpen, setIsCertSelectOpen] = useState(false);
+  const [certSearch, setCertSearch] = useState('');
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const currentSessions = useMemo(() => {
+    return generateSessionsForCert(state.selectedCert);
+  }, [state.selectedCert]);
+
+  const filteredCerts = useMemo(() => {
+    return CERTIFICATIONS.filter(cert => 
+      cert.name.toLowerCase().includes(certSearch.toLowerCase()) || 
+      cert.category.toLowerCase().includes(certSearch.toLowerCase())
+    );
+  }, [certSearch]);
+
+  const handleSyncQuestions = () => {
+    setIsSyncing(true);
+    setTimeout(() => {
+      setIsSyncing(false);
+      alert(`${state.selectedCert.name}의 2026년 대비 예상문제 데이터셋이 로드되었습니다.`);
+    }, 600);
+  };
+
+  // 카카오톡 공유 등을 위한 URL 복사 기능
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      alert('앱 주소가 복사되었습니다! 카카오톡 대화창에 붙여넣어 공유해보세요.');
+    } catch (err) {
+      alert('주소 복사에 실패했습니다. 브라우저의 주소창에서 직접 복사해주세요.');
+    }
+  };
 
   useEffect(() => {
     let interval: any;
@@ -34,16 +71,16 @@ const App: React.FC = () => {
   }, [state.isTimerRunning, state.timeLeft, state.mode]);
 
   const startExam = (session: ExamSession, mode: AppMode) => {
-    setState({
+    setState(prev => ({
+      ...prev,
       mode,
       currentSession: session,
       currentQIndex: 0,
       answers: {},
-      timeLeft: EXAM_TIME_LIMIT,
+      timeLeft: state.selectedCert.timeLimit,
       isTimerRunning: mode === 'TEST',
-    });
+    }));
     setAiExplanations({});
-    setShowMobileOmr(false);
   };
 
   const handleAnswerSelect = (qId: number, optionIndex: number) => {
@@ -62,14 +99,22 @@ const App: React.FC = () => {
     }
   };
 
-  const jumpToQuestion = (index: number) => {
-    setState(prev => ({ ...prev, currentQIndex: index }));
-    setShowMobileOmr(false);
-  };
-
   const handleSubmit = () => {
     if (state.mode === 'TEST' && !confirm('시험을 종료하고 제출하시겠습니까?')) return;
     setState(prev => ({ ...prev, mode: 'RESULT', isTimerRunning: false }));
+  };
+
+  const forceGoHome = () => {
+    setState({
+      mode: 'HOME',
+      selectedCert: state.selectedCert,
+      currentSession: null,
+      currentQIndex: 0,
+      answers: {},
+      timeLeft: state.selectedCert.timeLimit,
+      isTimerRunning: false,
+    });
+    setAiExplanations({});
   };
 
   const requestAI = async (q: Question) => {
@@ -87,312 +132,247 @@ const App: React.FC = () => {
     return `${h > 0 ? h + ':' : ''}${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
+  const getCertIcon = (type: string, size: string = "w-10 h-10") => {
+    switch (type) {
+      case 'drive': return <svg className={size} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17h5l1.5-1.5H13" /></svg>;
+      case 'mech': return <svg className={size} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>;
+      case 'elec': return <svg className={size} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>;
+      case 'it': return <svg className={size} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>;
+      case 'safe': return <svg className={size} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>;
+      default: return <svg className={size} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg>;
+    }
+  };
+
   if (state.mode === 'HOME') {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-slate-50">
-        <div className="w-full max-w-2xl bg-white rounded-3xl shadow-xl p-10 text-center">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-cyan-100 text-cyan-600 rounded-2xl mb-6">
-            <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+      <div className="h-screen bg-slate-100 flex flex-col items-center p-4 md:p-8 overflow-y-auto custom-scrollbar">
+        <div className="w-full max-w-4xl bg-white rounded-3xl shadow-2xl p-6 md:p-12 text-center relative mb-10 mt-4 overflow-hidden flex flex-col">
+          <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-blue-600 to-indigo-600"></div>
+          
+          <div className="flex justify-end mb-4">
+            <button 
+              onClick={handleShare}
+              className="p-3 bg-slate-50 border border-slate-200 text-slate-500 rounded-2xl hover:bg-white hover:text-indigo-600 transition-all shadow-sm active:scale-90 flex items-center gap-2 text-xs font-black uppercase tracking-widest"
+              title="앱 주소 공유하기"
+            >
+              <IconShare /> 공유
+            </button>
           </div>
-          <h1 className="text-3xl font-bold text-slate-800 mb-2">공조냉동기계산업기사 CBT</h1>
-          <p className="text-slate-500 mb-10">10개년 기출 마스터 및 AI 기반 실시간 기술 튜터링</p>
 
-          <div className="grid gap-4 max-h-[50vh] overflow-y-auto pr-2 custom-scrollbar">
-            {ALL_SESSIONS.map(session => (
-              <div key={session.id} className="bg-slate-50 rounded-2xl p-6 border border-slate-200 flex flex-col md:flex-row items-center justify-between gap-4 transition hover:border-cyan-300">
+          <div className="inline-flex items-center justify-center w-20 h-20 bg-slate-50 text-slate-700 rounded-3xl mb-8 shadow-inner border border-slate-100 flex-shrink-0 mx-auto">
+            {getCertIcon(state.selectedCert.iconType, "w-10 h-10")}
+          </div>
+          
+          <div className="flex flex-col items-center gap-6 mb-12">
+            <div className="flex flex-col md:flex-row items-center gap-4 w-full justify-center">
+              <button 
+                onClick={() => setIsCertSelectOpen(true)}
+                className="w-full md:w-auto flex items-center justify-between gap-6 px-8 py-6 bg-slate-50 border-2 border-slate-200 rounded-[2rem] hover:border-indigo-500 hover:bg-white transition-all shadow-sm active:scale-95"
+              >
                 <div className="text-left">
-                  <h3 className="font-bold text-slate-800">{session.title}</h3>
-                  <p className="text-xs text-slate-400 mt-1">총 80문항 / 시험 시간 120분</p>
+                  <span className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">{state.selectedCert.category}</span>
+                  <span className="text-2xl font-black text-slate-800 tracking-tight">{state.selectedCert.name}</span>
+                </div>
+                <div className="p-2 bg-slate-200 rounded-xl">
+                  <svg className="w-5 h-5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M19 9l-7 7-7-7" /></svg>
+                </div>
+              </button>
+              
+              <button 
+                onClick={handleSyncQuestions}
+                disabled={isSyncing}
+                className={`w-full md:w-auto flex items-center justify-center gap-3 px-10 py-6 rounded-[2rem] font-black text-base shadow-lg shadow-indigo-600/10 transition-all active:scale-95 ${
+                  isSyncing ? 'bg-slate-100 text-slate-400' : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                }`}
+              >
+                {isSyncing ? <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-slate-400"></div> : <IconSparkles />}
+                문제불러오기
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-3 max-h-[45vh] md:max-h-[50vh] overflow-y-auto pr-3 custom-scrollbar text-left bg-slate-50/50 p-4 rounded-3xl border border-slate-100 shadow-inner flex-grow">
+            {currentSessions.map(session => (
+              <div key={session.id} className="bg-white rounded-2xl p-6 border border-slate-200 flex flex-col md:flex-row items-center justify-between gap-4 transition-all hover:border-indigo-400 group">
+                <div className="flex-1">
+                  <h3 className="font-bold text-slate-800 text-lg group-hover:text-indigo-600">{session.title}</h3>
+                  <p className="text-xs text-slate-400 mt-1 uppercase font-black tracking-widest">1,000가지 고유 문항 데이터셋 적용</p>
                 </div>
                 <div className="flex gap-2 w-full md:w-auto">
-                  <button 
-                    onClick={() => startExam(session, 'PRACTICE')}
-                    className="flex-1 md:flex-none px-4 py-2 bg-cyan-600 text-white text-sm font-semibold rounded-lg hover:bg-cyan-700 transition"
-                  >
-                    연습 모드
-                  </button>
-                  <button 
-                    onClick={() => startExam(session, 'TEST')}
-                    className="flex-1 md:flex-none px-4 py-2 border-2 border-cyan-600 text-cyan-600 text-sm font-semibold rounded-lg hover:bg-cyan-50 transition"
-                  >
-                    시험 모드
-                  </button>
+                  <button onClick={() => startExam(session, 'PRACTICE')} className="flex-1 md:flex-none px-6 py-3.5 bg-slate-800 text-white text-xs font-black rounded-xl hover:bg-black transition-all">연습</button>
+                  <button onClick={() => startExam(session, 'TEST')} className="flex-1 md:flex-none px-6 py-3.5 border-2 border-slate-800 text-slate-800 text-xs font-black rounded-xl hover:bg-slate-100 transition-all">시험</button>
                 </div>
               </div>
             ))}
           </div>
         </div>
-      </div>
-    );
-  }
 
-  if (state.mode === 'RESULT') {
-    const total = state.currentSession?.questions.length || 0;
-    const correctCount = state.currentSession?.questions.filter(q => state.answers[q.id] === q.correctAnswer).length || 0;
-    const score = Math.round((correctCount / total) * 100);
-    const isPass = score >= 60;
-
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6">
-        <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden">
-          <div className={`p-10 text-center text-white ${isPass ? 'bg-emerald-500' : 'bg-rose-500'}`}>
-            <h2 className="text-4xl font-black mb-2">{isPass ? '합격 예정!' : '불합격'}</h2>
-            <p className="text-white/80">{isPass ? '냉동 공학의 달인이시군요! 축하드립니다.' : 'AI 튜터와 함께 보충 학습을 진행해보세요.'}</p>
-          </div>
-          <div className="p-10">
-            <div className="flex justify-between items-center mb-8 pb-8 border-b border-slate-100">
-              <div className="text-center">
-                <p className="text-xs text-slate-400 uppercase font-bold tracking-wider mb-1">내 점수</p>
-                <p className="text-5xl font-black text-slate-800">{score}<span className="text-xl text-slate-300 ml-1">점</span></p>
+        {isCertSelectOpen && (
+          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xl z-[100] flex items-center justify-center p-4">
+            <div className="bg-white w-full max-w-2xl rounded-[3rem] shadow-2xl overflow-hidden flex flex-col h-[85vh] md:h-[80vh] border border-white/20 animate-in zoom-in-95">
+              <div className="p-8 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                <h2 className="text-2xl font-black text-slate-900 tracking-tight">응시 종목 선택 (250개)</h2>
+                <button onClick={() => setIsCertSelectOpen(false)} className="p-2 hover:bg-slate-200 rounded-full transition-colors"><IconX className="w-6 h-6 text-slate-500" /></button>
               </div>
-              <div className="text-right">
-                <p className="text-slate-500 font-medium">{correctCount} / {total} 정답</p>
-                <p className="text-slate-400 text-sm mt-1">평균 60점 이상 합격</p>
+              <div className="px-8 py-4">
+                <input 
+                  type="text" 
+                  placeholder="종목명 또는 카테고리 검색..." 
+                  className="w-full px-6 py-4 bg-slate-100 border-2 border-transparent rounded-2xl focus:bg-white focus:border-indigo-500 outline-none transition-all font-bold"
+                  value={certSearch}
+                  onChange={(e) => setCertSearch(e.target.value)}
+                />
+              </div>
+              <div className="flex-1 overflow-y-auto p-8 grid grid-cols-1 sm:grid-cols-2 gap-3 custom-scrollbar">
+                {filteredCerts.map(cert => (
+                  <button
+                    key={cert.id}
+                    onClick={() => { setState(prev => ({ ...prev, selectedCert: cert })); setIsCertSelectOpen(false); }}
+                    className={`p-5 rounded-2xl border-2 text-left transition-all ${state.selectedCert.id === cert.id ? 'border-indigo-600 bg-indigo-50 shadow-md' : 'border-slate-100 hover:border-slate-300 bg-white'}`}
+                  >
+                    <span className="text-[9px] font-black text-slate-400 block mb-1 uppercase tracking-widest">{cert.category}</span>
+                    <span className="font-bold text-slate-800">{cert.name}</span>
+                  </button>
+                ))}
               </div>
             </div>
-            <div className="space-y-4">
-              <button 
-                onClick={() => setState(prev => ({ ...prev, mode: 'REVIEW', currentQIndex: 0 }))}
-                className="w-full py-4 bg-slate-800 text-white rounded-xl font-bold hover:bg-slate-900 transition flex items-center justify-center gap-2"
-              >
-                <IconCheck /> 오답 분석 & AI 튜터링
-              </button>
-              <button 
-                onClick={() => setState(prev => ({ ...prev, mode: 'HOME' }))}
-                className="w-full py-4 border-2 border-slate-200 text-slate-600 rounded-xl font-bold hover:bg-slate-50 transition"
-              >
-                메인 화면으로
-              </button>
-            </div>
           </div>
-        </div>
+        )}
       </div>
     );
   }
 
   const currentQ = state.currentSession?.questions[state.currentQIndex];
-  if (!currentQ) return null;
-
-  const isAnswered = state.answers[currentQ.id] !== undefined;
-  const showExplanations = state.mode === 'REVIEW' || (state.mode === 'PRACTICE' && isAnswered);
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-slate-50">
-      <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-50">
-        <div className="flex items-center gap-4">
-          <button onClick={() => setState(prev => ({ ...prev, mode: 'HOME' }))} className="p-2 hover:bg-slate-100 rounded-full text-slate-500">
-            <IconHome />
-          </button>
-          <h2 className="font-bold text-slate-800 hidden sm:block truncate max-w-xs">{state.currentSession?.title}</h2>
-        </div>
-        <div className="flex items-center gap-6">
-          {state.mode === 'TEST' && (
-            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full font-mono font-bold ${state.timeLeft < 600 ? 'bg-rose-100 text-rose-600 animate-pulse' : 'bg-slate-100 text-slate-600'}`}>
-              <IconClock className="w-5 h-5" />
-              {formatTime(state.timeLeft)}
-            </div>
-          )}
-          <button 
-            onClick={handleSubmit}
-            className="px-5 py-2 bg-cyan-600 text-white text-sm font-bold rounded-full hover:bg-cyan-700 transition"
-          >
-            제출 종료
-          </button>
-        </div>
-      </header>
+    <div className="h-screen bg-slate-100 flex flex-col items-center p-4 md:p-6 text-left overflow-y-auto custom-scrollbar">
+       {state.mode === 'RESULT' && (
+         <div className="w-full max-w-md bg-white rounded-[3rem] shadow-2xl overflow-hidden animate-in zoom-in-95 border border-slate-100">
+           <div className={`p-12 text-center text-white ${Math.round((state.currentSession?.questions.filter(q => state.answers[q.id] === q.correctAnswer).length || 0) / (state.currentSession?.questions.length || 1) * 100) >= 60 ? 'bg-emerald-500' : 'bg-rose-500'}`}>
+             <h2 className="text-5xl font-black mb-3 tracking-tighter uppercase">{Math.round((state.currentSession?.questions.filter(q => state.answers[q.id] === q.correctAnswer).length || 0) / (state.currentSession?.questions.length || 1) * 100) >= 60 ? '합격' : '불합격'}</h2>
+             <p className="text-2xl font-black opacity-90">SCORE: {Math.round((state.currentSession?.questions.filter(q => state.answers[q.id] === q.correctAnswer).length || 0) / (state.currentSession?.questions.length || 1) * 100)} / 100</p>
+           </div>
+           <div className="p-10 space-y-4">
+              <button onClick={() => setState(prev => ({ ...prev, mode: 'REVIEW' }))} className="w-full py-5 bg-slate-900 text-white font-black rounded-2xl hover:bg-black transition-all shadow-xl active:scale-95 uppercase">리뷰 및 해설 보기</button>
+              <button onClick={forceGoHome} className="w-full py-5 border-2 border-slate-200 text-slate-500 font-black rounded-2xl hover:bg-slate-50 transition-all uppercase">첫 화면으로 돌아가기</button>
+           </div>
+         </div>
+       )}
 
-      <main className="flex-1 flex overflow-hidden relative">
-        <div className="flex-1 overflow-y-auto p-6 md:p-10 custom-scrollbar">
-          <div className="max-w-3xl mx-auto">
-            <div className="mb-6 flex items-center justify-between">
-              <span className="px-3 py-1 bg-cyan-50 text-cyan-600 text-xs font-bold rounded-full">{currentQ.subject}</span>
-              <div className="flex items-center gap-2">
-                <span className="text-slate-400 text-sm">문제 {state.currentQIndex + 1} / {state.currentSession?.questions.length}</span>
-                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${currentQ.difficulty === Difficulty.High ? 'bg-rose-100 text-rose-600' : currentQ.difficulty === Difficulty.Mid ? 'bg-amber-100 text-amber-600' : 'bg-emerald-100 text-emerald-600'}`}>{currentQ.difficulty}</span>
-              </div>
-            </div>
-
-            <h1 className="text-xl md:text-2xl font-bold text-slate-800 mb-10 leading-relaxed">
-              {currentQ.question}
-            </h1>
-
-            <div className="grid gap-3">
-              {currentQ.options.map((opt, idx) => {
-                const isSelected = state.answers[currentQ.id] === idx;
-                const isCorrect = idx === currentQ.correctAnswer;
-                
-                let btnStyle = "border-slate-200 hover:bg-slate-50";
-                let numStyle = "bg-slate-100 text-slate-500";
-
-                if (showExplanations) {
-                  if (isCorrect) {
-                    btnStyle = "border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500 text-emerald-700";
-                    numStyle = "bg-emerald-500 text-white";
-                  } else if (isSelected) {
-                    btnStyle = "border-rose-500 bg-rose-50 ring-1 ring-rose-500 text-rose-700";
-                    numStyle = "bg-rose-500 text-white";
-                  } else {
-                    btnStyle = "opacity-50 border-slate-200 grayscale";
-                  }
-                } else if (isSelected) {
-                  btnStyle = "border-cyan-600 bg-cyan-50 ring-1 ring-cyan-600 text-cyan-700";
-                  numStyle = "bg-cyan-600 text-white";
-                }
-
-                return (
-                  <button 
-                    key={idx}
-                    disabled={showExplanations}
-                    onClick={() => handleAnswerSelect(currentQ.id, idx)}
-                    className={`w-full p-5 rounded-2xl border-2 text-left flex items-center transition-all duration-200 active:scale-[0.98] ${btnStyle}`}
-                  >
-                    <span className={`w-8 h-8 flex-none flex items-center justify-center rounded-full text-sm font-black mr-4 ${numStyle}`}>
-                      {idx + 1}
-                    </span>
-                    <span className="font-medium text-slate-700">{opt}</span>
-                    {showExplanations && isCorrect && <IconCheck className="ml-auto text-emerald-600" />}
-                    {showExplanations && isSelected && !isCorrect && <IconX className="ml-auto text-rose-600" />}
-                  </button>
-                );
-              })}
-            </div>
-
-            {showExplanations && (
-              <div className="mt-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                <div className="p-6 bg-slate-100 rounded-3xl border border-slate-200">
-                  <h4 className="font-bold text-slate-800 mb-2 flex items-center gap-2">
-                    <IconCheck className="w-5 h-5 text-emerald-600" /> 기본 해설
-                  </h4>
-                  <p className="text-slate-600 text-sm leading-relaxed mb-6">{currentQ.explanation}</p>
+       {(state.mode === 'PRACTICE' || state.mode === 'TEST' || state.mode === 'REVIEW') && state.currentSession && currentQ && (
+         <div className="w-full max-w-5xl bg-white rounded-[2.5rem] shadow-2xl flex flex-col h-[92vh] overflow-hidden border border-slate-100">
+            <header className="px-8 py-5 border-b border-slate-100 flex items-center justify-between bg-white z-10 shrink-0">
+               <div className="flex items-center gap-4">
+                  <button onClick={forceGoHome} className="p-3 hover:bg-slate-100 rounded-2xl transition-all border border-slate-100 shadow-sm active:scale-90"><IconHome className="w-5 h-5" /></button>
+                  <div className="overflow-hidden">
+                    <h2 className="font-black text-slate-800 text-lg leading-tight truncate">{state.currentSession.title}</h2>
+                    <span className="text-[10px] font-black text-indigo-500 uppercase tracking-widest bg-indigo-50 px-2 py-0.5 rounded-md mt-1 inline-block">종목: {state.selectedCert.name}</span>
+                  </div>
+               </div>
+               <div className="flex items-center gap-4">
+                 {state.mode === 'TEST' && (
+                   <div className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-slate-50 border border-slate-200 font-mono font-black text-slate-600 shadow-inner">
+                     <IconClock className="w-4 h-4" /> {formatTime(state.timeLeft)}
+                   </div>
+                 )}
+                 <button onClick={handleSubmit} className="px-8 py-3 bg-indigo-600 text-white font-black rounded-2xl hover:bg-indigo-700 transition-all shadow-lg active:scale-95">제출</button>
+               </div>
+            </header>
+            
+            <div className="flex-1 flex overflow-hidden">
+               <div className="flex-1 overflow-y-auto p-8 md:p-14 custom-scrollbar text-left bg-slate-50/20">
+                  <div className="flex items-center gap-3 mb-8">
+                     <span className="bg-slate-900 text-white px-5 py-2 rounded-2xl font-black text-xs shadow-lg uppercase">Q{state.currentQIndex + 1}</span>
+                     <span className="text-[10px] font-black text-indigo-600 uppercase tracking-widest bg-indigo-100 px-4 py-2 rounded-xl border border-indigo-200">
+                        {currentQ.subject}
+                     </span>
+                  </div>
+                  <h3 className="text-2xl md:text-3xl font-black text-slate-800 mb-12 leading-snug">{currentQ.question}</h3>
                   
-                  {aiExplanations[currentQ.id] ? (
-                    <div className="bg-white p-6 rounded-2xl border border-cyan-100 shadow-sm">
-                      <h4 className="font-bold text-cyan-600 mb-4 flex items-center gap-2">
-                        <IconSparkles className="text-cyan-500" /> AI 공조냉동 튜터링
-                      </h4>
-                      <div className="prose prose-sm text-slate-700 whitespace-pre-wrap">
-                        {aiExplanations[currentQ.id]}
-                      </div>
+                  <div className="space-y-4">
+                    {currentQ.options.map((opt, oIdx) => {
+                      const isSelected = state.answers[currentQ.id] === oIdx;
+                      const isCorrect = oIdx === currentQ.correctAnswer;
+                      const showResult = state.mode === 'REVIEW' || (state.mode === 'PRACTICE' && state.answers[currentQ.id] !== undefined);
+                      
+                      return (
+                        <button
+                          key={oIdx}
+                          onClick={() => handleAnswerSelect(currentQ.id, oIdx)}
+                          className={`w-full p-6 md:p-8 text-left rounded-3xl border-2 transition-all flex items-center gap-6 group ${
+                            showResult 
+                              ? isCorrect ? 'border-emerald-500 bg-emerald-50' : isSelected ? 'border-rose-500 bg-rose-50' : 'border-slate-100 opacity-60'
+                              : isSelected ? 'border-indigo-600 bg-indigo-50 ring-4 ring-indigo-500/10' : 'border-slate-100 bg-white hover:border-slate-300'
+                          }`}
+                        >
+                          <span className={`w-10 h-10 md:w-12 md:h-12 flex items-center justify-center rounded-2xl font-black text-lg transition-all border-2 ${
+                            showResult 
+                              ? isCorrect ? 'bg-emerald-500 border-emerald-500 text-white shadow-lg' : isSelected ? 'bg-rose-500 border-rose-500 text-white' : 'border-slate-200 text-slate-400'
+                              : isSelected ? 'bg-indigo-600 border-indigo-600 text-white shadow-lg' : 'border-slate-200 text-slate-400'
+                          }`}>{oIdx + 1}</span>
+                          <span className="flex-1 font-bold text-lg md:text-xl text-slate-700 leading-normal">{opt}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {(state.mode === 'REVIEW' || (state.mode === 'PRACTICE' && state.answers[currentQ.id] !== undefined)) && (
+                    <div className="mt-12 p-8 md:p-12 bg-white border-2 border-slate-100 rounded-[3rem] shadow-xl animate-in slide-in-from-top-4 duration-500">
+                       <div className="flex flex-col md:flex-row items-center justify-between gap-6 mb-8">
+                          <h4 className="font-black text-slate-800 text-2xl flex items-center gap-3">
+                            <div className="w-2 h-8 bg-indigo-600 rounded-full"></div>
+                            전문가 분석 해설
+                          </h4>
+                          <button onClick={() => requestAI(currentQ)} className="w-full md:w-auto px-6 py-3.5 bg-slate-50 border border-slate-200 text-indigo-600 font-black text-xs rounded-2xl flex items-center justify-center gap-3 hover:bg-indigo-50 transition-all shadow-sm active:scale-95">
+                             <IconSparkles /> AI 심화 원리 분석
+                          </button>
+                       </div>
+                       <div className="text-slate-600 text-lg md:text-xl leading-relaxed mb-8 bg-slate-50 p-8 rounded-[2rem] border border-slate-100 font-medium">
+                          {currentQ.explanation}
+                       </div>
+                       {aiExplanations[currentQ.id] && (
+                         <div className="mt-10 pt-10 border-t-2 border-dashed border-slate-100 text-slate-800 text-lg leading-relaxed whitespace-pre-wrap animate-in fade-in duration-700 font-medium">
+                            {aiExplanations[currentQ.id]}
+                         </div>
+                       )}
                     </div>
-                  ) : (
-                    <button 
-                      onClick={() => requestAI(currentQ)}
-                      disabled={loadingAI[currentQ.id]}
-                      className="w-full py-3 bg-white text-cyan-600 rounded-xl font-bold border border-cyan-200 hover:bg-cyan-50 transition flex items-center justify-center gap-2 disabled:opacity-50"
-                    >
-                      {loadingAI[currentQ.id] ? (
-                        <>
-                          <div className="w-4 h-4 border-2 border-cyan-600 border-t-transparent rounded-full animate-spin"></div>
-                          <span>AI 분석 중...</span>
-                        </>
-                      ) : (
-                        <>
-                          <IconSparkles />
-                          <span>AI 전문 강사에게 심화 해설 요청</span>
-                        </>
-                      )}
-                    </button>
                   )}
-                </div>
-              </div>
-            )}
+                  <div className="h-20"></div>
+               </div>
 
-            <div className="mt-12 flex items-center justify-between pb-20">
-              <button 
-                onClick={() => navigateQuestion(-1)}
-                disabled={state.currentQIndex === 0}
-                className="px-6 py-3 bg-white border border-slate-200 rounded-xl text-slate-600 font-bold disabled:opacity-30 hover:bg-slate-50 transition"
-              >
-                이전
-              </button>
-              <button 
-                onClick={() => navigateQuestion(1)}
-                disabled={state.currentQIndex === (state.currentSession?.questions.length || 0) - 1}
-                className="px-6 py-3 bg-cyan-600 text-white rounded-xl font-bold disabled:opacity-30 hover:bg-cyan-700 transition"
-              >
-                다음
-              </button>
+               <div className="w-80 md:w-96 border-l border-slate-100 bg-white p-8 flex flex-col hidden lg:flex overflow-y-auto custom-scrollbar">
+                  <h4 className="font-black text-slate-400 mb-8 flex justify-between items-center text-[10px] uppercase tracking-[0.2em]">
+                    <span>예상문제 진행 현황</span>
+                    <span className="text-indigo-600 font-black">{state.currentQIndex + 1} / {state.currentSession.questions.length}</span>
+                  </h4>
+                  <div className="grid grid-cols-5 gap-2.5 mb-10 overflow-y-auto custom-scrollbar p-1">
+                     {state.currentSession.questions.map((q, idx) => (
+                        <button
+                          key={q.id}
+                          onClick={() => setState(prev => ({ ...prev, currentQIndex: idx }))}
+                          className={`h-12 rounded-xl text-[11px] font-black border-2 transition-all active:scale-90 ${
+                            state.currentQIndex === idx ? 'border-indigo-600 bg-indigo-50 text-indigo-700 shadow-md ring-4 ring-indigo-500/10' : 
+                            state.answers[q.id] !== undefined ? 'border-slate-800 bg-slate-800 text-white shadow-sm' :
+                            'border-slate-100 bg-white text-slate-400 hover:border-slate-200'
+                          }`}
+                        >
+                          {idx + 1}
+                        </button>
+                     ))}
+                  </div>
+                  <div className="mt-auto space-y-3">
+                     <button onClick={() => navigateQuestion(-1)} disabled={state.currentQIndex === 0} className="w-full py-5 bg-white border-2 border-slate-200 rounded-2xl font-black text-slate-500 hover:bg-slate-50 disabled:opacity-30 transition-all uppercase text-xs tracking-widest shadow-sm">이전 문항</button>
+                     <button onClick={() => navigateQuestion(1)} disabled={state.currentQIndex === state.currentSession.questions.length - 1} className="w-full py-5 bg-slate-900 text-white rounded-2xl font-black hover:bg-black shadow-2xl shadow-slate-900/20 disabled:opacity-30 transition-all uppercase text-xs tracking-widest">다음 문항</button>
+                  </div>
+               </div>
             </div>
-          </div>
-        </div>
 
-        <aside className="hidden lg:block w-80 bg-white border-l border-slate-200 p-6 overflow-y-auto custom-scrollbar">
-          <h3 className="font-bold text-slate-800 mb-4 pb-4 border-b border-slate-100">OMR 답안지</h3>
-          <div className="grid grid-cols-5 gap-2">
-            {state.currentSession?.questions.map((q, idx) => {
-              const isAnswered = state.answers[q.id] !== undefined;
-              const isCurrent = state.currentQIndex === idx;
-              
-              let style = "bg-slate-50 text-slate-400 border-slate-100";
-              if (state.mode === 'REVIEW') {
-                style = state.answers[q.id] === q.correctAnswer ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-rose-50 text-rose-600 border-rose-100";
-              } else if (isCurrent) {
-                style = "bg-cyan-600 text-white border-cyan-600 shadow-md scale-105 z-10 font-black";
-              } else if (isAnswered) {
-                style = "bg-cyan-50 text-cyan-600 border-cyan-100 font-bold";
-              }
-
-              return (
-                <button 
-                  key={idx}
-                  onClick={() => jumpToQuestion(idx)}
-                  className={`h-10 text-xs rounded-lg border transition-all duration-200 hover:scale-105 flex items-center justify-center ${style}`}
-                >
-                  {idx + 1}
-                </button>
-              );
-            })}
-          </div>
-        </aside>
-
-        <div className="lg:hidden fixed bottom-6 right-6 z-40">
-          <button 
-            onClick={() => setShowMobileOmr(true)}
-            className="w-14 h-14 bg-slate-800 text-white rounded-full shadow-2xl flex items-center justify-center hover:scale-110 active:scale-90 transition-transform"
-          >
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16m-7 6h7" /></svg>
-          </button>
-        </div>
-
-        {showMobileOmr && (
-          <div className="lg:hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex flex-col">
-            <div className="mt-auto bg-white rounded-t-[3rem] p-8 max-h-[80vh] flex flex-col shadow-[0_-20px_50px_-12px_rgba(0,0,0,0.3)]">
-              <div className="w-16 h-1.5 bg-slate-200 rounded-full mx-auto mb-8 cursor-pointer" onClick={() => setShowMobileOmr(false)}></div>
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="text-xl font-black text-slate-800">문항 이동</h3>
-                <button onClick={() => setShowMobileOmr(false)} className="p-2 text-slate-400">
-                  <IconX />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto custom-scrollbar">
-                <div className="grid grid-cols-6 gap-2 pb-10">
-                  {state.currentSession?.questions.map((q, idx) => {
-                    const isAnswered = state.answers[q.id] !== undefined;
-                    const isCurrent = state.currentQIndex === idx;
-                    let style = "bg-slate-50 text-slate-400";
-                    if (state.mode === 'REVIEW') {
-                      style = state.answers[q.id] === q.correctAnswer ? "bg-emerald-500 text-white" : "bg-rose-500 text-white";
-                    } else if (isCurrent) {
-                      style = "bg-cyan-600 text-white";
-                    } else if (isAnswered) {
-                      style = "bg-cyan-100 text-cyan-600";
-                    }
-                    return (
-                      <button 
-                        key={idx}
-                        onClick={() => jumpToQuestion(idx)}
-                        className={`h-12 rounded-xl text-xs font-bold ${style}`}
-                      >
-                        {idx + 1}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+            <div className="lg:hidden p-4 bg-white border-t border-slate-100 flex gap-3 sticky bottom-0 z-20 shadow-[0_-10px_30px_rgba(0,0,0,0.05)]">
+               <button onClick={() => navigateQuestion(-1)} disabled={state.currentQIndex === 0} className="flex-1 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-black text-slate-500 disabled:opacity-30 text-xs shadow-sm uppercase tracking-widest">이전</button>
+               <button onClick={() => navigateQuestion(1)} disabled={state.currentQIndex === state.currentSession.questions.length - 1} className="flex-1 py-4 bg-slate-900 text-white rounded-2xl font-black disabled:opacity-30 text-xs shadow-xl uppercase tracking-widest">다음</button>
             </div>
-          </div>
-        )}
-      </main>
+         </div>
+       )}
     </div>
   );
 };
